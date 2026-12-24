@@ -74,4 +74,12 @@ describe("wiki", function()
         t.step(5)
         assert(t.screen():find("wiki: fetch failed", 1, true), t.screen())
     end)
+
+    it("says so when nothing is nearby", function()
+        require "plugin.wiki"
+        t.http("list=geosearch", [[{"query":{"geosearch":[]}}]])
+        t.keys("i")
+        t.step(5)
+        assert(t.screen():find("wiki: no articles nearby", 1, true), t.screen())
+    end)
 end)

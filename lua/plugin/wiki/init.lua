@@ -150,6 +150,7 @@ local function step_state_machine()
         if #pages == 0 then
             state.phase = "idle"
             merge_articles({})
+            ttymap.notify("wiki: no articles nearby")
             return
         end
         local titles = {}
