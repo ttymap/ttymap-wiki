@@ -30,6 +30,7 @@ local state = {
     needs_refresh = false,  -- true on (re)open and on 'r'
     retry_at = nil,         -- after a failed fetch, when to ask again
     backoff = BACKOFF_MIN_SEC,
+    outcome = nil,          -- nil while loading | "empty" | "failed"
 }
 local w = nil            -- window handle while open; nil while closed
 local tick_handle = nil  -- on_tick subscription while open
@@ -117,6 +118,7 @@ end
 local function start_refresh()
     local cam = ttymap.map.camera()
     state.retry_at = nil
+    state.outcome = nil
     state.phase = "geosearching"
     state.job = ttymap.http.fetch(geosearch_url(cam.lat, cam.lon))
 end
@@ -129,6 +131,7 @@ local function step_state_machine()
         state.job = nil
         state.pending_pages = nil
         state.phase = "idle"
+        state.outcome = "failed"
         state.retry_at = os.time() + state.backoff
         state.backoff = math.min(state.backoff * 2, BACKOFF_MAX_SEC)
         return
@@ -141,6 +144,7 @@ local function step_state_machine()
         if not payload then
             ttymap.notify("wiki: geosearch response unparseable",
                           { level = "warn" })
+            state.outcome = "failed"
             state.job = nil
             state.phase = "idle"
             return
@@ -149,6 +153,7 @@ local function step_state_machine()
         state.job = nil
         if #pages == 0 then
             state.phase = "idle"
+            state.outcome = "empty"
             merge_articles({})
             ttymap.notify("wiki: no articles nearby")
             return
@@ -163,6 +168,7 @@ local function step_state_machine()
         if not payload then
             ttymap.notify("wiki: extracts response unparseable",
                           { level = "warn" })
+            state.outcome = "failed"
             state.pending_pages = nil
             state.job = nil
             state.phase = "idle"
@@ -186,6 +192,7 @@ local function step_state_machine()
         if #merged > 0 then
             ttymap.notify(string.format("wiki: %d articles nearby", #merged))
         else
+            state.outcome = "empty"
             ttymap.notify("wiki: no articles nearby")
         end
     end
@@ -221,7 +228,17 @@ local function build_lines()
         return lines
     end
 
-    -- List-mode empty state.
+    if state.outcome == "empty" then
+        return {
+            { { text = "No articles near here", style = "muted" } },
+            { { text = "r  ask again after moving the map", style = "muted" } },
+        }
+    elseif state.outcome == "failed" then
+        return {
+            { { text = "Wikipedia did not answer", style = "muted" } },
+            { { text = "r  try again", style = "muted" } },
+        }
+    end
     return { { { text = "Loading...", style = "muted" } } }
 end
 
