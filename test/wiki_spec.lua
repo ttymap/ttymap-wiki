@@ -51,8 +51,11 @@ describe("wiki", function()
         require "plugin.wiki"
         ttymap.map.set_camera({ lon = 135.7722, lat = 35.0092 })
         t.step()
-        t.http("gscoord=35.681200|139.767100", [[{"query":{"geosearch":[
-            {"title":"Tokyo Station","lat":35.6812,"lon":139.7671,"dist":40}]}}]])
+        t.http(
+            "gscoord=35.681200|139.767100",
+            [[{"query":{"geosearch":[
+            {"title":"Tokyo Station","lat":35.6812,"lon":139.7671,"dist":40}]}}]]
+        )
         t.http("list=geosearch", fixture("geosearch.json"))
         t.http("prop=extracts", fixture("extracts.json"))
         t.keys("i")

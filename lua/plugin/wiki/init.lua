@@ -22,24 +22,27 @@ local BACKOFF_MAX_SEC = 3600
 
 local state = {
     articles = {},
-    selected = 1,           -- 1-based index into articles
-    detail = nil,           -- snapshot of the article being read
-    phase = "idle",         -- "idle" | "geosearching" | "extracting"
-    job = nil,              -- in-flight ttymap.http.fetch handle
-    pending_pages = nil,    -- titles + coords + dist between geosearch and extracts
-    needs_refresh = false,  -- true on (re)open and on 'r'
-    retry_at = nil,         -- after a failed fetch, when to ask again
+    selected = 1, -- 1-based index into articles
+    detail = nil, -- snapshot of the article being read
+    phase = "idle", -- "idle" | "geosearching" | "extracting"
+    job = nil, -- in-flight ttymap.http.fetch handle
+    pending_pages = nil, -- titles + coords + dist between geosearch and extracts
+    needs_refresh = false, -- true on (re)open and on 'r'
+    retry_at = nil, -- after a failed fetch, when to ask again
     backoff = BACKOFF_MIN_SEC,
-    outcome = nil,          -- nil while loading | "empty" | "failed"
+    outcome = nil, -- nil while loading | "empty" | "failed"
 }
-local w = nil            -- window handle while open; nil while closed
-local tick_handle = nil  -- on_tick subscription while open
+local w = nil -- window handle while open; nil while closed
+local tick_handle = nil -- on_tick subscription while open
 
 local function geosearch_url(lat, lon)
     return string.format(
         "https://%s.wikipedia.org/w/api.php?action=query&list=geosearch"
-        .. "&gscoord=%f|%f&gsradius=10000&gslimit=%d&format=json",
-        LANGUAGE, lat, lon, LIMIT
+            .. "&gscoord=%f|%f&gsradius=10000&gslimit=%d&format=json",
+        LANGUAGE,
+        lat,
+        lon,
+        LIMIT
     )
 end
 
@@ -55,8 +58,9 @@ local function extracts_url(titles)
     end
     return string.format(
         "https://%s.wikipedia.org/w/api.php?action=query&prop=extracts"
-        .. "&exintro=1&explaintext=1&exsentences=5&titles=%s&format=json",
-        LANGUAGE, table.concat(encoded, "|")
+            .. "&exintro=1&explaintext=1&exsentences=5&titles=%s&format=json",
+        LANGUAGE,
+        table.concat(encoded, "|")
     )
 end
 
@@ -66,10 +70,12 @@ local function parse_geosearch(payload)
     local arr = payload.query.geosearch
     if type(arr) ~= "table" then return out end
     for _, p in ipairs(arr) do
-        if type(p.title) == "string"
+        if
+            type(p.title) == "string"
             and type(p.lat) == "number"
             and type(p.lon) == "number"
-            and type(p.dist) == "number" then
+            and type(p.dist) == "number"
+        then
             table.insert(out, {
                 title = p.title,
                 lat = p.lat,
@@ -83,13 +89,9 @@ end
 
 local function parse_extracts(payload)
     local out = {}
-    if not payload or not payload.query or type(payload.query.pages) ~= "table" then
-        return out
-    end
+    if not payload or not payload.query or type(payload.query.pages) ~= "table" then return out end
     for _, page in pairs(payload.query.pages) do
-        if type(page.title) == "string" then
-            out[page.title] = page.extract or ""
-        end
+        if type(page.title) == "string" then out[page.title] = page.extract or "" end
     end
     return out
 end
@@ -99,20 +101,22 @@ local function merge_articles(new_articles)
     -- the selection. Mirrors `WikiState::set_articles` from the Rust
     -- impl so a refresh doesn't yank the user off their current pick.
     local present = {}
-    for _, a in ipairs(new_articles) do present[a.title] = true end
+    for _, a in ipairs(new_articles) do
+        present[a.title] = true
+    end
     local kept = {}
     for _, a in ipairs(state.articles) do
         if present[a.title] then table.insert(kept, a) end
     end
     local existing = {}
-    for _, a in ipairs(kept) do existing[a.title] = true end
+    for _, a in ipairs(kept) do
+        existing[a.title] = true
+    end
     for _, a in ipairs(new_articles) do
         if not existing[a.title] then table.insert(kept, a) end
     end
     state.articles = kept
-    if state.selected > #state.articles then
-        state.selected = math.max(1, #state.articles)
-    end
+    if state.selected > #state.articles then state.selected = math.max(1, #state.articles) end
 end
 
 local function start_refresh()
@@ -142,8 +146,7 @@ local function step_state_machine()
     if state.phase == "geosearching" then
         local payload = ttymap.json.parse(body)
         if not payload then
-            ttymap.notify("wiki: geosearch response unparseable",
-                          { level = "warn" })
+            ttymap.notify("wiki: geosearch response unparseable", { level = "warn" })
             state.outcome = "failed"
             state.job = nil
             state.phase = "idle"
@@ -159,15 +162,16 @@ local function step_state_machine()
             return
         end
         local titles = {}
-        for _, p in ipairs(pages) do table.insert(titles, p.title) end
+        for _, p in ipairs(pages) do
+            table.insert(titles, p.title)
+        end
         state.pending_pages = pages
         state.phase = "extracting"
         state.job = ttymap.http.fetch(extracts_url(titles))
     elseif state.phase == "extracting" then
         local payload = ttymap.json.parse(body)
         if not payload then
-            ttymap.notify("wiki: extracts response unparseable",
-                          { level = "warn" })
+            ttymap.notify("wiki: extracts response unparseable", { level = "warn" })
             state.outcome = "failed"
             state.pending_pages = nil
             state.job = nil
@@ -203,7 +207,7 @@ local function move_selection(direction)
     if n == 0 then return end
     state.selected = window.cycle(state.selected, n, direction)
     local a = state.articles[state.selected]
-    if a then ttymap.map.fly{ lon = a.lon, lat = a.lat } end
+    if a then ttymap.map.fly { lon = a.lon, lat = a.lat } end
 end
 
 -- Detail mode and the empty-state placeholder both render as
@@ -214,8 +218,8 @@ local function build_lines()
     if state.detail then
         local d = state.detail
         local lines = {
-            {{ text = d.title, style = "highlight" }},
-            {{ text = fmt.distance(d.dist_m) .. "  ", style = "muted" }},
+            { { text = d.title, style = "highlight" } },
+            { { text = fmt.distance(d.dist_m) .. "  ", style = "muted" } },
         }
         if d.extract and #d.extract > 0 then
             table.insert(lines, "")
@@ -223,7 +227,7 @@ local function build_lines()
                 table.insert(lines, line)
             end
         else
-            table.insert(lines, {{ text = "(no summary available)", style = "muted" }})
+            table.insert(lines, { { text = "(no summary available)", style = "muted" } })
         end
         return lines
     end
@@ -247,10 +251,12 @@ local function build_items()
     if state.detail then return {} end
     local items = {}
     for _, a in ipairs(state.articles) do
-        table.insert(items, { {
-            { text = a.title,                              style = "accent" },
-            { text = "  " .. fmt.distance(a.dist_m),    style = "muted" },
-        } })
+        table.insert(items, {
+            {
+                { text = a.title, style = "accent" },
+                { text = "  " .. fmt.distance(a.dist_m), style = "muted" },
+            },
+        })
     end
     return items
 end
@@ -266,9 +272,7 @@ local function on_tick(frame)
         start_refresh()
     end
     step_state_machine()
-    if state.retry_at and not state.job and os.time() >= state.retry_at then
-        start_refresh()
-    end
+    if state.retry_at and not state.job and os.time() >= state.retry_at then start_refresh() end
     for i, a in ipairs(state.articles) do
         local color = (i == state.selected) and "accent_alt" or "accent"
         frame:point(a.lon, a.lat, "●", color)
@@ -295,13 +299,13 @@ local function open()
         name = "wiki",
         keys = {
             { key = "C-n/C-p", label = "select" },
-            { key = "Enter",   label = "open" },
-            { key = "Esc",     label = "back" },
-            { key = "r",       label = "refresh" },
-            { key = "q / i",   label = "close wiki" },
+            { key = "Enter", label = "open" },
+            { key = "Esc", label = "back" },
+            { key = "r", label = "refresh" },
+            { key = "q / i", label = "close wiki" },
         },
-        render   = build_lines,
-        items    = build_items,
+        render = build_lines,
+        items = build_items,
         selected = function() return state.selected end,
         handle_key = function(key)
             local code = key.code
@@ -352,7 +356,7 @@ local function open()
                 local a = state.articles[state.selected]
                 if a then
                     state.detail = a
-                    ttymap.map.fly{ lon = a.lon, lat = a.lat }
+                    ttymap.map.fly { lon = a.lon, lat = a.lat }
                 end
                 return nil
             end
@@ -360,9 +364,7 @@ local function open()
                 move_selection(up and -1 or 1)
                 return nil
             end
-            if code == "Esc" or code == "Backspace" then
-                return nil
-            end
+            if code == "Esc" or code == "Backspace" then return nil end
             return { ignore = true }
         end,
     })
