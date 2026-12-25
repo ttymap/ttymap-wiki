@@ -20,10 +20,17 @@ local LIMIT = 50
 local BACKOFF_MIN_SEC = 60
 local BACKOFF_MAX_SEC = 3600
 
+---@class wiki.Article
+---@field title string
+---@field lat number
+---@field lon number
+---@field dist_m number
+---@field extract string
+
 local state = {
     articles = {},
     selected = 1, -- 1-based index into articles
-    detail = nil, -- snapshot of the article being read
+    detail = nil, ---@type wiki.Article? snapshot of the article being read
     phase = "idle", -- "idle" | "geosearching" | "extracting"
     job = nil, -- in-flight ttymap.http.fetch handle
     pending_pages = nil, -- titles + coords + dist between geosearch and extracts
@@ -215,8 +222,8 @@ end
 -- when `items()` is empty). The list-mode article list uses the
 -- `items` path below.
 local function build_lines()
-    if state.detail then
-        local d = state.detail
+    local d = state.detail
+    if d then
         local lines = {
             { { text = d.title, style = "highlight" } },
             { { text = fmt.distance(d.dist_m) .. "  ", style = "muted" } },
