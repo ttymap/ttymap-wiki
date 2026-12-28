@@ -348,8 +348,9 @@ local function open()
                     move_selection(up and -1 or 1)
                     local a = state.articles[state.selected]
                     if a then state.detail = a end
+                    return nil
                 end
-                return nil
+                return { ignore = true }
             end
 
             if #state.articles == 0 then
